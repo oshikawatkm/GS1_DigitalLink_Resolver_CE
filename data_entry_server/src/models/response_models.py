@@ -36,4 +36,19 @@ def register_response_models(namespace):
       )
   })
 
-  return new_document_response_item_model
+  # Index response model
+  index_response_model = namespace.model('IndexResponse', {
+      'response_status': fields.Integer(
+          required=True,
+          description='HTTP status code of the operation.',
+          example=200
+      ),
+      'data': fields.List(
+          fields.String,
+          required=True,
+          description='List of all document anchors in the database, formatted as Digital Link paths (e.g., /01/09506000134369).',
+          example=['/01/09506000134369', '/01/12345678901234', '/01/09506000134452']
+      )
+  })
+
+  return new_document_response_item_model, index_response_model

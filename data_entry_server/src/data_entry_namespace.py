@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 api = Api()
 
 new_document_model, new_document_link_model = register_request_models(data_entry_namespace)
-new_document_response_item_model = register_response_models(data_entry_namespace)
+new_document_response_item_model, index_response_model = register_response_models(data_entry_namespace)
 
 class TokenResource(Resource):
     @staticmethod
@@ -103,7 +103,27 @@ class NewDocOperations(TokenResource):
 
 @data_entry_namespace.route('/index')
 class DocOperationsAll(Resource):
-    @api.doc(description="Get the index for all documents in the database")
+    @api.doc(
+        description=(
+            "Retrieve a list of all document anchors stored in the GS1 Digital Link Resolver database.\n\n"
+            "This endpoint returns the complete index of all resolver documents, with each anchor "
+            "formatted as a GS1 Digital Link path (e.g., /01/09506000134369). The anchor represents "
+            "the primary identification key (AI code + AI value) for each document.\n\n"
+            "This endpoint is useful for:\n"
+            "- Discovering all available documents in the resolver\n"
+            "- Auditing the contents of the database\n"
+            "- Building management tools and dashboards\n\n"
+            "**Note:** This is a public endpoint that does not require authentication."
+        ),
+        responses={
+            200: (
+                'Successfully retrieved the document index.',
+                index_response_model
+            ),
+            404: 'No documents found in the database.',
+            500: 'Internal server error (e.g., database connection failure)'
+        }
+    )
     def get(self):
         try:
             response_data = data_entry_logic.read_index()
