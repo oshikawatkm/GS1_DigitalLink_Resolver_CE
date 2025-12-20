@@ -110,12 +110,13 @@ of the GS1 Resolver standard from https://your-fully-qualified-doman-name/.well-
 ## How do I backup the database?
 The database is stored in a Docker volume within the composition. To back up the database to a backup archive file on your host computer, you can use the following command which uses 'docker compose exec' to run the 'mongodump' command within the 'database-service' container (some computers hosting docker may have 'docker-compose' rather than 'docker compose'):
 ```bash
- docker compose exec -T database-service mongodump --host localhost:27017 --username gs1resolver --password gs1resolver --archive=- --gzip > mongobackup.tar.gz
+ docker compose exec -T database-service mongodump --host localhost:27017 --username $MONGO_USERNAME --password $MONGO_PASSWORD --archive=- --gzip > mongobackup.tar.gz
 ```
 ... and to restore the database from a backup archive file on your host computer, you can use the following command:
 ```bash
-docker compose exec -T database-service mongorestore --host localhost:27017 --username gs1resolver --password gs1resolver --archive=- --gzip < mongobackup.tar.gz
+docker compose exec -T database-service mongorestore --host localhost:27017 --username $MONGO_USERNAME --password $MONGO_PASSWORD --archive=- --gzip < mongobackup.tar.gz
 ```
+**Note:** Replace `$MONGO_USERNAME` and `$MONGO_PASSWORD` with your actual credentials, or ensure these environment variables are set.
 
 ## Looking for version Resolver CE v2.6?
 We've stopped development and maintenance on version 2.6, but you can still find the code in the 'v2.6' branch of this repository:<br>

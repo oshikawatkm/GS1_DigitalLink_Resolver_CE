@@ -231,7 +231,7 @@ def register_models(namespace):
         )
     })
 
-    # Index Response Model
+    # Index Entry Model - Represents a single document in the index
     index_entry_model = namespace.model('IndexEntry', {
         '_id': fields.String(
             description='Document ID',
@@ -251,6 +251,7 @@ def register_models(namespace):
         )
     })
 
+    # Index Response Model
     index_response_model = namespace.model('IndexResponse', {
         'response_status': fields.Integer(
             description='HTTP status code',
@@ -262,7 +263,7 @@ def register_models(namespace):
         ),
         'documents': fields.List(
             fields.Nested(index_entry_model),
-            description='List of all registered documents'
+            description='List of all registered documents with details'
         )
     })
 
@@ -271,6 +272,40 @@ def register_models(namespace):
         'message': fields.String(
             description='Authentication error message',
             example='Token is invalid'
+        )
+    })
+
+    # Authentication Request Model
+    auth_request_model = namespace.model('AuthRequest', {
+        'username': fields.String(
+            required=True,
+            description='Username for authentication',
+            example='admin'
+        ),
+        'password': fields.String(
+            required=True,
+            description='Password for authentication',
+            example='password'
+        )
+    })
+
+    # Authentication Response Model
+    auth_response_model = namespace.model('AuthResponse', {
+        'token': fields.String(
+            description='JWT Bearer token for API authentication',
+            example='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsImlhdCI6MTYxMjM...'
+        ),
+        'token_type': fields.String(
+            description='Token type (always "Bearer")',
+            example='Bearer'
+        ),
+        'expires_in': fields.Integer(
+            description='Token expiration time in seconds from now',
+            example=86400
+        ),
+        'expires_at': fields.String(
+            description='ISO 8601 formatted expiration timestamp (UTC)',
+            example='2025-12-21T16:30:00Z'
         )
     })
 
@@ -285,5 +320,7 @@ def register_models(namespace):
         'error_response': error_response_model,
         'read_response': read_response_model,
         'index_response': index_response_model,
-        'auth_error': auth_error_model
+        'auth_error': auth_error_model,
+        'auth_request': auth_request_model,
+        'auth_response': auth_response_model
     }

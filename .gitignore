@@ -4,3 +4,10 @@
 resolver_data_entry_server/node_modules/
 resolver_web_server/node_modules/
 build_sync_server/node_modules/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local

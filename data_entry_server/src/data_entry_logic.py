@@ -458,11 +458,11 @@ def read_index():
         result = data_entry_db.read_index()
 
         if result['response_status'] == 200:
-            # format the list to include the '/' at the beginning and replace the '_' with '/'
-            formatted_list = []
-            for item in result['data']:
-                formatted_list.append('/{}'.format(item.replace('_', '/')))
-            result['data'] = formatted_list
+            return {
+                "response_status": 200,
+                "count": len(result['data']),
+                "documents": result['data']
+            }
 
         return result
 

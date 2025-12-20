@@ -17,6 +17,46 @@
         "summary": "Health check - Verify data entry server is running"
       }
     },
+    "/auth": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Success - Authentication successful",
+            "schema": {
+              "$ref": "#/definitions/AuthResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid credentials",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "400": {
+            "description": "Bad Request - Missing username or password",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Authenticate with username and password to obtain a JWT Bearer token.\n\n**Purpose:**\n- Obtain a JWT token for API authentication\n- Use this token in the Authorization header for protected endpoints\n\n**No authentication required** for this endpoint.\n\n**Default Credentials:**\n- Username and password are configured via environment variables\n- `DEFAULT_USER_ID` - Default username (default: \"admin\")\n- `DEFAULT_USER_PASSWORD` - Default password (default: \"password\")\n\n**How to Use the Token:**\n1. Call this endpoint with valid credentials\n2. Copy the returned JWT token\n3. Use it in the Authorization header: `Authorization: Bearer <token>`\n4. Or use the \"Authorize\" button in Swagger UI\n\n**Example Request:**\n```json\n{\n    \"username\": \"admin\",\n    \"password\": \"password\"\n}\n```\n\n**Example Response:**\n```json\n{\n    \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsImlhdCI6MTYxMjM0NTY3OCwiZXhwIjoxNjEyNDMyMDc4fQ.signature\",\n    \"token_type\": \"Bearer\",\n    \"expires_in\": 86400,\n    \"expires_at\": \"2025-12-21T16:30:00Z\"\n}\n```\n\n**Security Notes:**\n- Tokens automatically expire after `JWT_EXPIRATION_HOURS` (default: 24 hours)\n- In production, use strong passwords and a secure JWT_SECRET_KEY\n- Use HTTPS to protect credentials in transit\n- Store tokens securely on the client side\n- Refresh tokens before they expire",
+        "operationId": "post_authentication",
+        "parameters": [
+          {
+            "name": "payload",
+            "required": true,
+            "in": "body",
+            "schema": {
+              "$ref": "#/definitions/AuthRequest"
+            }
+          }
+        ],
+        "tags": [
+          "Data Entry Operations"
+        ],
+        "summary": "Authenticate and obtain Bearer token"
+      }
+    },
     "/new": {
       "post": {
         "responses": {
@@ -135,18 +175,6 @@
               "$ref": "#/definitions/ReadDocumentResponse"
             }
           },
-          "401": {
-            "description": "Unauthorized",
-            "schema": {
-              "$ref": "#/definitions/AuthenticationError"
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "schema": {
-              "$ref": "#/definitions/AuthenticationError"
-            }
-          },
           "404": {
             "description": "Not Found",
             "schema": {
@@ -160,17 +188,12 @@
             }
           }
         },
-        "description": "Retrieve a specific document by its identifier.\n\n**Authentication:** Required\n\n**Parameters:**\n- anchor_ai_code: GS1 Application Identifier code (e.g., 01 for GTIN)\n- anchor_ai: The identifier value (e.g., 09506000134376)\n\n**Returns:**\nComplete document including all entries (GTIN-only and with qualifiers)\n\n**Example:**\nGET /01/09506000134376\nReturns all registered data for GTIN 09506000134376",
+        "description": "Retrieve a specific document by its identifier.\n\n**No authentication required** for this endpoint.\n\n**Parameters:**\n- anchor_ai_code: GS1 Application Identifier code (e.g., 01 for GTIN)\n- anchor_ai: The identifier value (e.g., 09506000134376)\n\n**Returns:**\nComplete document including all entries (GTIN-only and with qualifiers)\n\n**Example:**\nGET /01/09506000134376\nReturns all registered data for GTIN 09506000134376",
         "operationId": "get_doc_operations",
         "tags": [
           "Data Entry Operations"
         ],
-        "summary": "Retrieve a specific document",
-        "security": [
-          {
-            "Bearer": []
-          }
-        ]
+        "summary": "Retrieve a specific document"
       },
       "put": {
         "responses": {
@@ -289,7 +312,7 @@
   "info": {
     "title": "GS1 Digital Link Resolver - Data Entry API",
     "version": "3.0",
-    "description": "## Data Entry API for GS1 Digital Link Resolver\n\nThis API enables administrators to manage the data in the GS1 Digital Link Resolver.\nRegister, update, and delete GS1 identifier data including GTINs, GLNs, and their associated web links.\n\n### Overview\n\nThe Data Entry API allows you to:\n- **Register** new GS1 identifiers and their links\n- **Update** existing identifier data\n- **Delete** identifiers that are no longer needed\n- **Query** registered data for administration and verification\n\n### Authentication\n\nMost endpoints require authentication using a Bearer token:\n```\nAuthorization: Bearer <your-token>\n```\n\nThe token is configured via the `SESSION_TOKEN` environment variable.\n\n### Key Concepts\n\n**Identifiers:**\n- GTIN (01): Global Trade Item Number for products\n- GLN (414): Global Location Number for locations\n- Other GS1 Application Identifiers\n\n**Qualifiers:**\n- Batch/Lot Number (10)\n- Serial Number (21)\n- Consumer Product Variant (22)\n\n**Template Variables:**\nUse placeholders like `{serialnumber}` or `{lotnumber}` in links to enable dynamic resolution.\n\n### Common Workflows\n\n**1. Register a new product (GTIN-only):**\n```\nPOST /api/new\n[{\n  \"anchor\": \"/01/09506000134376\",\n  \"itemDescription\": \"Water Bottle 500ml\",\n  \"defaultLinktype\": \"gs1:pip\",\n  \"links\": [{...}]\n}]\n```\n\n**2. Register product with serial numbers:**\n```\nPOST /api/new\n[\n  {...GTIN-only entry...},\n  {\n    \"anchor\": \"/01/09506000134376\",\n    \"defaultLinktype\": \"gs1:certificationInfo\",\n    \"qualifiers\": [{\"21\": \"{serialnumber}\"}],\n    \"links\": [{\n      \"linktype\": \"gs1:certificationInfo\",\n      \"href\": \"https://example.com/cert/{serialnumber}\",\n      ...\n    }]\n  }\n]\n```\n\n**3. List all registered products:**\n```\nGET /api/index\n```\n\n**4. Update product data:**\n```\nPUT /api/01/09506000134376\n[{...updated entries...}]\n```\n\n**5. Delete product:**\n```\nDELETE /api/01/09506000134376\n```\n\n### Best Practices\n\n- Always include both GTIN-only and qualifier-specific entries when relevant\n- Use template variables for serial/lot numbers to avoid registering each one individually\n- Test with /heartbeat to verify server availability\n- Use /index to verify successful registration\n\n### Standards Compliance\n\n- GS1 Digital Link Standard v1.2\n- GS1 Web Vocabulary for linktypes\n- RFC 8288 (Web Linking)",
+    "description": "## Data Entry API for GS1 Digital Link Resolver\n\nThis API enables administrators to manage the data in the GS1 Digital Link Resolver.\nRegister, update, and delete GS1 identifier data including GTINs, GLNs, and their associated web links.\n\n### Overview\n\nThe Data Entry API allows you to:\n- **Register** new GS1 identifiers and their links\n- **Update** existing identifier data\n- **Delete** identifiers that are no longer needed\n- **Query** registered data for administration and verification\n\n### Authentication\n\n**Protected Endpoints (require authentication):**\n- POST /api/new - Create new data\n- PUT /api/{anchor_ai_code}/{anchor_ai} - Update data\n- DELETE /api/{anchor_ai_code}/{anchor_ai} - Delete data\n\n**Public Endpoints (no authentication required):**\n- GET /api/heartbeat - Health check\n- POST /api/auth - Obtain authentication token\n- GET /api/index - List all documents\n- GET /api/{anchor_ai_code}/{anchor_ai} - Retrieve document\n\nFor protected endpoints, use JWT Bearer token authentication:\n```\nAuthorization: Bearer <your-jwt-token>\n```\n\nObtain your JWT token via POST /api/auth with username and password.\nTokens are signed using the `JWT_SECRET_KEY` environment variable and automatically expire after `JWT_EXPIRATION_HOURS` (default: 24 hours).\n\n### Key Concepts\n\n**Identifiers:**\n- GTIN (01): Global Trade Item Number for products\n- GLN (414): Global Location Number for locations\n- Other GS1 Application Identifiers\n\n**Qualifiers:**\n- Batch/Lot Number (10)\n- Serial Number (21)\n- Consumer Product Variant (22)\n\n**Template Variables:**\nUse placeholders like `{serialnumber}` or `{lotnumber}` in links to enable dynamic resolution.\n\n### Common Workflows\n\n**1. Authenticate:**\n```\nPOST /api/auth\n{\"username\": \"admin\", \"password\": \"password\"}\n```\n\n**2. Register a new product (GTIN-only):**\n```\nPOST /api/new\nAuthorization: Bearer <token>\n[{\n  \"anchor\": \"/01/09506000134376\",\n  \"itemDescription\": \"Water Bottle 500ml\",\n  \"defaultLinktype\": \"gs1:pip\",\n  \"links\": [{...}]\n}]\n```\n\n**3. List all registered products:**\n```\nGET /api/index\n(No authentication required)\n```\n\n**4. Update product data:**\n```\nPUT /api/01/09506000134376\nAuthorization: Bearer <token>\n[{...updated entries...}]\n```\n\n**5. Delete product:**\n```\nDELETE /api/01/09506000134376\nAuthorization: Bearer <token>\n```\n\n### Best Practices\n\n- Use POST /api/auth to obtain your token before making protected requests\n- Always include both GTIN-only and qualifier-specific entries when relevant\n- Use template variables for serial/lot numbers to avoid registering each one individually\n- Test with /heartbeat to verify server availability\n- Use /index to verify successful registration\n\n### Standards Compliance\n\n- GS1 Digital Link Standard v1.2\n- GS1 Web Vocabulary for linktypes\n- RFC 8288 (Web Linking)",
     "contact": {
       "name": "GS1",
       "url": "https://www.gs1.org/standards/gs1-digital-link"
@@ -306,14 +329,9 @@
       "type": "apiKey",
       "in": "header",
       "name": "Authorization",
-      "description": "Type in the *'Value'* input box below: **'Bearer &lt;JWT&gt;'**, where JWT is the token from your authentication endpoint. Example: **Bearer secret**"
+      "description": "JWT Bearer Token Authentication\n\n**How to use in Swagger UI:**\n1. First, call POST /api/auth with your username and password to get a JWT token\n2. Copy the token from the response\n3. Click the \"Authorize\" button above\n4. Paste ONLY the token (without \"Bearer \") in the input box\n5. Click \"Authorize\" then \"Close\"\n\n**Example token:**\n```\neyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsImlhdCI6MTYxMjM0NTY3OH0...\n```\n\n**Note:** The system accepts both formats:\n- Just the token (recommended for Swagger UI)\n- \"Bearer <token>\" (standard HTTP format for programmatic access)"
     }
   },
-  "security": [
-    {
-      "Bearer": []
-    }
-  ],
   "tags": [
     {
       "name": "Data Entry Operations",
@@ -607,6 +625,50 @@
           "type": "string",
           "description": "Authentication error message",
           "example": "Token is invalid"
+        }
+      },
+      "type": "object"
+    },
+    "AuthRequest": {
+      "required": [
+        "username",
+        "password"
+      ],
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "Username for authentication",
+          "example": "admin"
+        },
+        "password": {
+          "type": "string",
+          "description": "Password for authentication",
+          "example": "password"
+        }
+      },
+      "type": "object"
+    },
+    "AuthResponse": {
+      "properties": {
+        "token": {
+          "type": "string",
+          "description": "JWT Bearer token for API authentication",
+          "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsImlhdCI6MTYxMjM0NTY3OCwiZXhwIjoxNjEyNDMyMDc4fQ.signature"
+        },
+        "token_type": {
+          "type": "string",
+          "description": "Token type (always \"Bearer\")",
+          "example": "Bearer"
+        },
+        "expires_in": {
+          "type": "integer",
+          "description": "Token expiration time in seconds from now",
+          "example": 86400
+        },
+        "expires_at": {
+          "type": "string",
+          "description": "ISO 8601 formatted expiration timestamp (UTC)",
+          "example": "2025-12-21T16:30:00Z"
         }
       },
       "type": "object"

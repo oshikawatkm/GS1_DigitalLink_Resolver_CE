@@ -22,9 +22,11 @@ def create_app(test_config=None):
     server_description = f"The web server is running at https://{os.getenv('FQDN', 'set-domain-name-in-env-variable-FQDN.com')}"
     print(server_description)
 
-    mongo_url = os.getenv('MONGO_URI', "mongodb://gs1resolver:gs1resolver@database-server:27017")
-    logging.info(f"Connecting to MongoDB at {mongo_url}")
-    print("Connecting to MongoDB at", mongo_url)
+    mongo_url = os.getenv('MONGO_URI')
+    if not mongo_url:
+        raise ValueError("MONGO_URI environment variable is not set")
+    logging.info("Connecting to MongoDB...")
+    print("Connecting to MongoDB...")
     app.config["MONGO_URI"] = mongo_url
     app.config["MONGO_DBNAME"] = "resolver_ce"
 
@@ -117,7 +119,6 @@ Try these examples:
 - `/01/09506000134376?linkType=linkset` - Get all available links
 - `/01/09506000134376/21/ABC123` - Resolve with serial number
 - `/heartbeat` - Check server status
-- `/all` - Get all registered data (admin)
 
 ### Standards Compliance
 

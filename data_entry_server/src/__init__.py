@@ -8,54 +8,100 @@ import logging
 import os
 from dotenv import load_dotenv
 from data_entry_namespace import data_entry_namespace
-from mongo_db_init import mongo, init_mongo
+from postgres_db_init import init_postgres, get_connection, return_connection
+import psycopg2.extras
 
 
 def create_app(test_config=None):
     # create and configure the app
     app = Flask(__name__, instance_relative_config=True, static_folder='public')
-    CORS(app)  # enable CORS
+    CORS(app, resources={r"/api/*": {"origins": "*", "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"], "allow_headers": ["Content-Type", "Authorization"]}})  # enable CORS
 
-    mongo_url = os.getenv('MONGO_URI', "mongodb://gs1resolver:gs1resolver@database-server:27017")
-    logging.info(f"Connecting to MongoDB at {mongo_url}")
-    print("Connecting to MongoDB at", mongo_url)
-    app.config["MONGO_URI"] = mongo_url
-    app.config["MONGO_DBNAME"] = "resolver_ce"
+    # PostgreSQL configuration
+    postgres_host = os.getenv('POSTGRES_HOST', 'postgres-service')
+    postgres_port = os.getenv('POSTGRES_PORT', '5432')
+    postgres_db = os.getenv('POSTGRES_DB', 'resolver_ce')
+    postgres_user = os.getenv('POSTGRES_USER', 'gs1resolver')
+    postgres_password = os.getenv('POSTGRES_PASSWORD', 'gs1resolver')
 
-    # initialise the MongoDB connection
-    init_mongo(app)
-    resolver_db = mongo.cx['resolver_ce']
-    print('database set up: ', resolver_db)
-    resolver_coll = resolver_db['gs1resolver']
-    print('create_app() - collection set up: ', resolver_coll)
+    logging.info(f"Connecting to PostgreSQL at {postgres_host}:{postgres_port}/{postgres_db}")
+    print(f"Connecting to PostgreSQL at {postgres_host}:{postgres_port}/{postgres_db}")
 
-    # prints server host and port
-    print(f"Server info: {mongo.cx.server_info()}")
-    # Print out the database used in MongoClient
-    print("Database is:", mongo.cx.database)
+    app.config["POSTGRES_HOST"] = postgres_host
+    app.config["POSTGRES_PORT"] = postgres_port
+    app.config["POSTGRES_DB"] = postgres_db
+    app.config["POSTGRES_USER"] = postgres_user
+    app.config["POSTGRES_PASSWORD"] = postgres_password
 
-    # now test write a document to Mongo
-    resolver_coll.insert_one({"data_entry_test": "data_entry_test"})
-    print("Document inserted")
-    # now test read the document from Mongo
-    print(resolver_coll.find_one({"data_entry_test": "data_entry_test"}))
-    print("Document read")
-    # now test delete the document from Mongo
-    resolver_coll.delete_one({"data_entry_test": "data_entry_test"})
-    print("Document deleted")
+    # Initialize the PostgreSQL connection pool
+    init_postgres(app)
+    print('PostgreSQL connection pool initialized')
+
+    # Test connection
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT version();")
+        version = cursor.fetchone()
+        print(f"PostgreSQL version: {version[0]}")
+
+        # Test write
+        test_id = "test_entry"
+        cursor.execute(
+            "INSERT INTO gs1resolver (id, default_linktype, document) VALUES (%s, %s, %s) "
+            "ON CONFLICT (id) DO UPDATE SET document = EXCLUDED.document",
+            (test_id, "test", psycopg2.extras.Json({"test": "data"}))
+        )
+        conn.commit()
+        print("Test document inserted")
+
+        # Test read
+        cursor.execute("SELECT document FROM gs1resolver WHERE id = %s", (test_id,))
+        result = cursor.fetchone()
+        print(f"Test document read: {result[0]}")
+
+        # Test delete
+        cursor.execute("DELETE FROM gs1resolver WHERE id = %s", (test_id,))
+        conn.commit()
+        print("Test document deleted")
+
+        cursor.close()
+        return_connection(conn)
+    except Exception as e:
+        print(f"PostgreSQL test failed: {e}")
+        if 'conn' in locals() and conn:
+            return_connection(conn)
+        raise
 
 
     with app.app_context():
         # setting up a blueprint for your API routes
         api_blueprint = Blueprint('api', __name__, url_prefix='/api')
 
-        # Define authentication schemes for Swagger UI
+        # Define JWT authentication scheme for Swagger UI
         authorizations = {
             'Bearer': {
                 'type': 'apiKey',
                 'in': 'header',
                 'name': 'Authorization',
-                'description': 'Type in the *\'Value\'* input box below: **\'Bearer &lt;JWT&gt;\'**, where JWT is the token from your authentication endpoint. Example: **Bearer secret**'
+                'description': '''JWT Bearer Token Authentication
+
+**How to use:**
+1. First, call POST /api/auth with your username and password to get a JWT token
+2. Copy the token from the response
+3. Click the "Authorize" button above
+4. Paste ONLY the token (without "Bearer ") in the input box
+5. Click "Authorize" then "Close"
+
+**Example token:**
+```
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsImlhdCI6MTYxMjM0NTY3OH0...
+```
+
+**Note:** The system accepts both formats:
+- Just the token (recommended for Swagger UI)
+- "Bearer <token>" (standard HTTP format)
+'''
             }
         }
 
@@ -82,12 +128,31 @@ The Data Entry API allows you to:
 
 ### Authentication
 
-Most endpoints require authentication using a Bearer token:
-```
-Authorization: Bearer <your-token>
-```
+This API uses **JWT (JSON Web Token)** authentication for protected endpoints.
 
-The token is configured via the `SESSION_TOKEN` environment variable.
+**Protected Endpoints (require JWT authentication):**
+- POST /api/new - Create new data
+- PUT /api/{anchor_ai_code}/{anchor_ai} - Update data
+- DELETE /api/{anchor_ai_code}/{anchor_ai} - Delete data
+
+**Public Endpoints (no authentication required):**
+- GET /api/heartbeat - Health check
+- POST /api/auth - Obtain JWT token
+- GET /api/index - List all documents
+- GET /api/{anchor_ai_code}/{anchor_ai} - Retrieve document
+
+**How to authenticate:**
+1. **Get a JWT token** by calling POST /api/auth with your credentials
+2. **Use the token** in the Authorization header for protected endpoints:
+   ```
+   Authorization: Bearer <your-jwt-token>
+   ```
+3. **Or use Swagger UI:** Click "Authorize" button and paste just the token
+
+**Token Details:**
+- Tokens automatically expire after 24 hours (configurable via JWT_EXPIRATION_HOURS)
+- Default credentials: username=admin, password=password
+- Tokens are signed with JWT_SECRET_KEY for security
 
 ### Key Concepts
 

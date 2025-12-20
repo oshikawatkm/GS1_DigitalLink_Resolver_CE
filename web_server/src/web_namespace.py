@@ -6,7 +6,6 @@ from flask import request, abort, Response, send_from_directory, jsonify, make_r
 from flask_restx import Namespace, Resource, Api, fields
 
 import web_logic
-import web_db
 
 web_namespace = Namespace(
     '',
@@ -32,17 +31,6 @@ linkset_entry_model = web_namespace.model('LinksetEntry', {
     'anchor': fields.String(required=True, description='GS1 Digital Link anchor (identifier path)', example='/01/09506000134376'),
     'itemDescription': fields.String(description='Description of the identified item', example='Water Bottle 500ml'),
     'links': fields.List(fields.Nested(link_model), description='Array of links for this identifier')
-})
-
-document_model = web_namespace.model('Document', {
-    '_id': fields.String(description='Document ID', example='01_09506000134376'),
-    'defaultLinktype': fields.String(description='Default linktype for this identifier', example='gs1:pip'),
-    'data': fields.List(fields.Raw, description='Array of linkset entries with qualifiers')
-})
-
-all_documents_response = web_namespace.model('AllDocumentsResponse', {
-    'count': fields.Integer(description='Total number of documents', example=5),
-    'documents': fields.List(fields.Nested(document_model), description='Array of all registered documents')
 })
 
 error_response = web_namespace.model('ErrorResponse', {
@@ -114,50 +102,6 @@ class Heartbeat(Resource):
     def options(self):
         """OPTIONS - Get allowed methods"""
         return {'error': 'Method not allowed'}, 405
-
-
-@web_namespace.route('/all')
-class AllDocuments(Resource):
-    @web_namespace.doc(
-        description='''
-        Retrieve all registered documents from the GS1 Digital Link Resolver database.
-
-        This endpoint returns the complete dataset of all registered GS1 identifiers and their associated link information.
-        Useful for administrative purposes, data export, or synchronization with other systems.
-
-        **Use Cases:**
-        - Export all resolver data for backup
-        - Synchronize with external systems
-        - Administrative overview of registered identifiers
-        - Data analysis and reporting
-        ''',
-        responses={
-            200: ('Success', all_documents_response),
-            500: ('Internal Server Error', error_response)
-        }
-    )
-    @web_namespace.marshal_with(all_documents_response, code=200, description='Successfully retrieved all documents')
-    def get(self):
-        """Get all registered documents"""
-        try:
-            result = web_db.read_all_documents()
-
-            if result['response_status'] != 200:
-                return {'error': result.get('error', 'Unknown error')}, result['response_status']
-
-            return {
-                'count': result['count'],
-                'documents': result['data']
-            }, 200
-
-        except Exception as e:
-            logger.warning('Error getting all documents: ' + str(e))
-            abort(500, description="Error getting all documents")
-
-    @web_namespace.doc(description='Get allowed HTTP methods for this endpoint')
-    def options(self):
-        """OPTIONS - Get allowed methods"""
-        return {'message': 'GET, OPTIONS methods are allowed'}, 200
 
 
 @web_namespace.route('/<non_gs1dl_request>')

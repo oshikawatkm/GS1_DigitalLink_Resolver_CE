@@ -4,23 +4,52 @@ services:
     container_name: database-server
     restart: always
     environment:
-      - MONGO_INITDB_ROOT_USERNAME=gs1resolver
-      - MONGO_INITDB_ROOT_PASSWORD=gs1resolver
-    ports:
-      - "27017:27017"
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_USERNAME:-gs1resolver}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD:?MONGO_PASSWORD is required}
+    # ports:
+    #   - "27017:27017"  # Uncomment for development/debugging only
     volumes:
       - resolver-database-volume:/data/db
     networks:
       - resolver-internal-network
 
+  postgres-service:
+    image: postgres:16-alpine
+    container_name: postgres-server
+    restart: always
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-resolver_ce}
+      - POSTGRES_USER=${POSTGRES_USER:-gs1resolver}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    # ports:
+    #   - "5432:5432"  # Uncomment for development/debugging only
+    volumes:
+      - postgres-data-volume:/var/lib/postgresql/data
+      - ./data_entry_server/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - resolver-internal-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gs1resolver} -d ${POSTGRES_DB:-resolver_ce}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   data-entry-service:
     build: './data_entry_server'
     container_name: data-entry-server
     environment:
-      - SESSION_TOKEN=secret
-      - MONGO_URI=mongodb://gs1resolver:gs1resolver@database-service:27017
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      - JWT_EXPIRATION_HOURS=${JWT_EXPIRATION_HOURS:-24}
+      - DEFAULT_USER_ID=${DEFAULT_USER_ID:-admin}
+      - DEFAULT_USER_PASSWORD=${DEFAULT_USER_PASSWORD:?DEFAULT_USER_PASSWORD is required}
+      - POSTGRES_HOST=postgres-service
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB:-resolver_ce}
+      - POSTGRES_USER=${POSTGRES_USER:-gs1resolver}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     depends_on:
-      - database-service
+      postgres-service:
+        condition: service_healthy
     restart: always
     networks:
       - resolver-internal-network
@@ -28,6 +57,8 @@ services:
   web-service:
     build: './web_server'
     container_name: resolver-web-server
+    environment:
+      - MONGO_URI=mongodb://${MONGO_USERNAME:-gs1resolver}:${MONGO_PASSWORD:?MONGO_PASSWORD is required}@database-service:27017
     depends_on:
       - database-service
     restart: always
@@ -57,6 +88,7 @@ services:
 
 volumes:
   resolver-database-volume: {}
+  postgres-data-volume: {}
 
 networks:
   resolver-internal-network:
