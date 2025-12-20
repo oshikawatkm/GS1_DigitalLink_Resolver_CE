@@ -169,9 +169,9 @@ def read_index():
         cursor.close()
         _return_connection(conn)
 
-        # Document ids not found
+        # Return empty list if no documents found
         if not rows:
-            return {"response_status": 404, "error": "No documents found"}
+            return {"response_status": 200, "data": []}
 
         documents = []
         for row in rows:
