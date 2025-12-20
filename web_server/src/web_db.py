@@ -1,5 +1,7 @@
 from pymongo import errors
 from bson import errors as bson_errors
+from bson import json_util
+import json
 from mongo_db_init import mongo
 
 
@@ -31,6 +33,26 @@ def read_document(anchor):
 
     except bson_errors.InvalidId as e:
         return {"response_status": 500, "error": "Invalid ID format: " + str(e)}
+    except errors.PyMongoError as e:
+        # General PyMongo Error
+        return {"response_status": 500, "error": "Database error: " + str(e)}
+
+
+def read_all_documents():
+    """
+    Read all documents from the 'gs1resolver' collection
+    :return: Dictionary with response_status and data (list of all documents)
+    """
+    try:
+        resolver_coll = _init_connection()
+        documents = list(resolver_coll.find({}))
+
+        # Convert BSON documents to JSON-serializable format
+        # Use json_util to handle ObjectId and other BSON types
+        json_docs = json.loads(json_util.dumps(documents))
+
+        return {"response_status": 200, "data": json_docs, "count": len(json_docs)}
+
     except errors.PyMongoError as e:
         # General PyMongo Error
         return {"response_status": 500, "error": "Database error: " + str(e)}

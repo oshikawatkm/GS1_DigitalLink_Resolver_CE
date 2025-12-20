@@ -6,6 +6,7 @@ from flask import request, abort, Response, send_from_directory, jsonify, make_r
 from flask_restx import Namespace, Resource, Api
 
 import web_logic
+import web_db
 
 web_namespace = Namespace('', description='Resolver web operations')
 static_folder_path = os.path.join(os.getcwd(), 'public')
@@ -65,6 +66,36 @@ class Heartbeat(Resource):
         Handle unsupported HTTP methods gracefully for /heartbeat.
         """
         return {'error': 'Method not allowed'}, 405
+
+
+@web_namespace.route('/all')
+class AllDocuments(Resource):
+    @api.doc(description="Get all registered documents from the resolver database")
+    def get(self):
+        """
+        Return all documents stored in the resolver database.
+        """
+        try:
+            result = web_db.read_all_documents()
+
+            if result['response_status'] != 200:
+                return {'error': result.get('error', 'Unknown error')}, result['response_status']
+
+            return {
+                'count': result['count'],
+                'documents': result['data']
+            }, 200
+
+        except Exception as e:
+            logger.warning('Error getting all documents: ' + str(e))
+            abort(500, description="Error getting all documents")
+
+    def options(self):
+        """
+        Handle HTTP OPTIONS requests. Returns allowed methods
+        """
+        return {'message': 'GET, OPTIONS methods are allowed'}, 200
+
 
 @web_namespace.route('/<non_gs1dl_request>')
 class DocOperationsNonGS1DigitalLinkRequest(Resource):
