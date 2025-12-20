@@ -1,0 +1,256 @@
+{
+  "swagger": "2.0",
+  "basePath": "/api",
+  "paths": {
+    "/heartbeat": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Server is running"
+          }
+        },
+        "description": "Health check endpoint to verify the resolver server is operational.",
+        "operationId": "get_heartbeat",
+        "tags": [
+          "GS1 Digital Link Resolver"
+        ],
+        "summary": "Health check endpoint"
+      }
+    },
+    "/all": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/AllDocumentsResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Retrieve all registered documents from the GS1 Digital Link Resolver database.\n\n**Use Cases:**\n- Export all resolver data for backup\n- Synchronize with external systems\n- Generate comprehensive reports\n- Data audit and inventory\n\n**Note:** This endpoint returns the complete database contents. For large datasets, consider using pagination in production environments.\n\n**No authentication required** for this endpoint.",
+        "operationId": "get_all_documents",
+        "tags": [
+          "GS1 Digital Link Resolver"
+        ],
+        "summary": "Get all registered documents"
+      }
+    },
+    "/{anchor_ai_code}/{anchor_ai}": {
+      "parameters": [
+        {
+          "name": "anchor_ai_code",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "GS1 Application Identifier code (e.g., 01 for GTIN, 414 for GLN)"
+        },
+        {
+          "name": "anchor_ai",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "The identifier value (e.g., GTIN number)"
+        }
+      ],
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Success - Returns linkset or redirects to default link"
+          },
+          "302": {
+            "description": "Found - Redirects to default link"
+          },
+          "404": {
+            "description": "Not Found - Identifier not registered",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Resolve a GS1 Digital Link identifier (GTIN-only).\n\n**Behavior:**\n- Without `linkType` parameter: Redirects to the default link (302)\n- With `linkType=linkset`: Returns JSON linkset with all available links\n- With `linkType=<specific-type>`: Returns or redirects to the specified link type\n\n**Content Negotiation:**\n- Automatically selects appropriate links based on Accept-Language header\n- Supports context-aware link selection\n\n**Examples:**\n- `/01/09506000134376` - Redirects to product information page\n- `/01/09506000134376?linkType=linkset` - Returns all available links as JSON\n- `/01/09506000134376?linkType=gs1:certificationInfo` - Returns certification link",
+        "operationId": "resolve_identifier",
+        "parameters": [
+          {
+            "name": "linkType",
+            "in": "query",
+            "type": "string",
+            "description": "Specify the link type to resolve (e.g., 'linkset', 'gs1:pip', 'gs1:certificationInfo')"
+          }
+        ],
+        "tags": [
+          "GS1 Digital Link Resolver"
+        ],
+        "summary": "Resolve GS1 identifier (GTIN-only)"
+      }
+    },
+    "/{anchor_ai_code}/{anchor_ai}/{qualifier_ai_code}/{qualifier_ai}": {
+      "parameters": [
+        {
+          "name": "anchor_ai_code",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "GS1 Application Identifier code (e.g., 01 for GTIN)"
+        },
+        {
+          "name": "anchor_ai",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "The identifier value"
+        },
+        {
+          "name": "qualifier_ai_code",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "Qualifier AI code (e.g., 10 for lot, 21 for serial, 22 for CPV)"
+        },
+        {
+          "name": "qualifier_ai",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "The qualifier value (e.g., lot number, serial number)"
+        }
+      ],
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Success - Returns linkset or redirects to default link"
+          },
+          "302": {
+            "description": "Found - Redirects to default link"
+          },
+          "404": {
+            "description": "Not Found - Identifier not registered",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Resolve a GS1 Digital Link identifier with one qualifier.\n\n**Qualifiers:**\n- AI 10: Batch/Lot Number\n- AI 21: Serial Number\n- AI 22: Consumer Product Variant (CPV)\n\n**Behavior:**\n- Returns both GTIN-only and qualifier-specific links when `linkType=linkset`\n- Template variables in URLs are replaced with actual qualifier values\n- Falls back to GTIN-only links if qualifier-specific links are not available\n\n**Examples:**\n- `/01/09506000134376/21/ABC123` - Product with serial number\n- `/01/09506000134376/10/LOT456?linkType=linkset` - Get all links for product with lot number",
+        "operationId": "resolve_identifier_with_qualifier",
+        "parameters": [
+          {
+            "name": "linkType",
+            "in": "query",
+            "type": "string",
+            "description": "Specify the link type to resolve"
+          }
+        ],
+        "tags": [
+          "GS1 Digital Link Resolver"
+        ],
+        "summary": "Resolve GS1 identifier with one qualifier"
+      }
+    }
+  },
+  "info": {
+    "title": "GS1 Digital Link Resolver Community Edition",
+    "version": "3.0",
+    "description": "## GS1 Digital Link Resolver API\n\nThis is the Community Edition of the GS1 Digital Link Resolver, providing a robust and standards-compliant\nimplementation of the GS1 Digital Link specification.\n\n### What is GS1 Digital Link?\n\nGS1 Digital Link is a web-based standard for encoding GS1 identifiers (like GTINs) into HTTP URIs.\nIt enables anyone with a smartphone to access web-based information about products and other items\nsimply by scanning a barcode or QR code.\n\n### Key Features\n\n- **Resolve GS1 Identifiers**: Convert GTINs, GLNs, and other GS1 identifiers to web resources\n- **Support for Qualifiers**: Handle batch/lot numbers, serial numbers, and other qualifiers\n- **Linkset Response**: Get all available links for an identifier in one response\n- **Compressed Links**: Support for shortened URLs optimized for QR codes\n- **Content Negotiation**: Automatic selection of appropriate links based on language and media type\n\n### Common Use Cases\n\n1. **Product Information**: Resolve a GTIN to product information pages\n2. **Traceability**: Track products using serial numbers and lot numbers\n3. **Authentication**: Verify product authenticity via certification links\n4. **Recall Management**: Quickly identify affected products by lot number\n\n### Getting Started\n\nTry these examples:\n- `/01/09506000134376` - Resolve a GTIN\n- `/01/09506000134376?linkType=linkset` - Get all available links\n- `/01/09506000134376/21/ABC123` - Resolve with serial number\n- `/heartbeat` - Check server status\n- `/all` - Get all registered data (admin)\n\n### Standards Compliance\n\nThis resolver implements:\n- GS1 Digital Link Standard v1.2\n- RFC 8288 (Web Linking)\n- RFC 6690 (Constrained RESTful Environments)",
+    "contact": {
+      "name": "GS1",
+      "url": "https://www.gs1.org/standards/gs1-digital-link"
+    }
+  },
+  "produces": [
+    "application/json",
+    "text/html"
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "securityDefinitions": {
+    "Bearer": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "Authorization"
+    }
+  },
+  "tags": [
+    {
+      "name": "GS1 Digital Link Resolver",
+      "description": "Resolver Operations"
+    }
+  ],
+  "definitions": {
+    "Link": {
+      "properties": {
+        "href": {
+          "type": "string",
+          "description": "Target URL",
+          "example": "https://example.com/product"
+        },
+        "title": {
+          "type": "string",
+          "description": "Link title",
+          "example": "Product Information"
+        },
+        "type": {
+          "type": "string",
+          "description": "MIME type",
+          "example": "text/html"
+        },
+        "hreflang": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Language codes",
+          "example": ["en"]
+        }
+      },
+      "type": "object"
+    },
+    "AllDocumentsResponse": {
+      "properties": {
+        "count": {
+          "type": "integer",
+          "description": "Total number of documents",
+          "example": 5
+        },
+        "documents": {
+          "type": "array",
+          "description": "Array of all documents in the database",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "type": "object"
+    },
+    "ErrorResponse": {
+      "properties": {
+        "error": {
+          "type": "string",
+          "description": "Error message"
+        },
+        "response_status": {
+          "type": "integer",
+          "description": "HTTP status code"
+        }
+      },
+      "type": "object"
+    }
+  }
+}

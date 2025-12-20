@@ -1,0 +1,623 @@
+{
+  "swagger": "2.0",
+  "basePath": "/api",
+  "paths": {
+    "/heartbeat": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Server is running"
+          }
+        },
+        "description": "Health check endpoint for the Data Entry API.\n\n**Purpose:**\n- Verify that the data entry server is operational\n- Monitor service availability\n- Use in health check scripts and monitoring systems\n\n**No authentication required** for this endpoint.\n\n**Returns:** JSON object with message \"Server is running!\"",
+        "operationId": "get_heart_beat",
+        "tags": [
+          "Data Entry Operations"
+        ],
+        "summary": "Health check - Verify data entry server is running"
+      }
+    },
+    "/new": {
+      "post": {
+        "responses": {
+          "201": {
+            "description": "Created - Document(s) registered successfully",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/EntryResponse"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request - Invalid data format",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Missing authentication",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "403": {
+            "description": "Forbidden - Invalid token",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type - Must be JSON",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Register new GS1 Digital Link data in the resolver.\n\n**Authentication:** Required - Include `Authorization: Bearer <token>` header\n\n**Request Body:**\nSubmit an array of document entries. Each entry can be:\n- GTIN-only (no qualifiers)\n- GTIN with specific qualifiers (lot number, serial number)\n- GTIN with template variables for dynamic resolution\n\n**Important Notes:**\n- Multiple entries with the same anchor are allowed (for different qualifiers)\n- Use template variables (e.g., `{serialnumber}`, `{lotnumber}`) for dynamic values\n- All entries are registered atomically\n- If the anchor already exists, it will be overwritten\n\n**Example Request Body:**\n```json\n[\n    {\n        \"anchor\": \"/01/09506000134376\",\n        \"itemDescription\": \"Product (GTIN-only)\",\n        \"defaultLinktype\": \"gs1:pip\",\n        \"links\": [{\n            \"linktype\": \"gs1:pip\",\n            \"href\": \"https://example.com/product\",\n            \"title\": \"Product Info\",\n            \"type\": \"text/html\",\n            \"hreflang\": [\"en\"]\n        }]\n    },\n    {\n        \"anchor\": \"/01/09506000134376\",\n        \"itemDescription\": \"Product with serial\",\n        \"defaultLinktype\": \"gs1:certificationInfo\",\n        \"qualifiers\": [{\"21\": \"{serialnumber}\"}],\n        \"links\": [{\n            \"linktype\": \"gs1:certificationInfo\",\n            \"href\": \"https://example.com/cert/{serialnumber}\",\n            \"title\": \"Certificate\",\n            \"type\": \"application/pdf\",\n            \"hreflang\": [\"en\"]\n        }]\n    }\n]\n```\n\n**Common Qualifier AI Codes:**\n- 10: Batch/Lot Number\n- 21: Serial Number\n- 22: Consumer Product Variant (CPV)\n\n**Example Response Body:**\n```json\n[\n    {\n        \"entry\": \"01_09506000134376\",\n        \"result\": {\n            \"response_status\": 201,\n            \"data\": \"Document with id 01_09506000134376 created successfully\"\n        }\n    }\n]\n```",
+        "operationId": "post_new_doc_operations",
+        "parameters": [
+          {
+            "name": "payload",
+            "required": true,
+            "in": "body",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/DocumentEntry"
+              }
+            }
+          }
+        ],
+        "tags": [
+          "Data Entry Operations"
+        ],
+        "summary": "Create new resolver data entries",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/index": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/IndexResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Get an index of all registered documents in the database.\n\n**Purpose:**\n- List all registered GTINs and identifiers\n- Admin overview of resolver data\n- Data inventory and audit\n- Export list of registered items\n\n**No authentication required** for this endpoint.\n\n**Returns:**\nArray of document summaries including:\n- Document ID\n- Anchor (identifier path)\n- Default linktype\n- Item description\n\n**Use Cases:**\n- Generate reports of registered products\n- Verify data registration\n- Data synchronization checks\n- Inventory management",
+        "operationId": "get_doc_operations_all",
+        "tags": [
+          "Data Entry Operations"
+        ],
+        "summary": "Get index of all registered documents"
+      }
+    },
+    "/{anchor_ai_code}/{anchor_ai}": {
+      "parameters": [
+        {
+          "name": "anchor_ai_code",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "GS1 AI code (e.g., 01 for GTIN)"
+        },
+        {
+          "name": "anchor_ai",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "description": "Identifier value"
+        }
+      ],
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Success",
+            "schema": {
+              "$ref": "#/definitions/ReadDocumentResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Retrieve a specific document by its identifier.\n\n**Authentication:** Required\n\n**Parameters:**\n- anchor_ai_code: GS1 Application Identifier code (e.g., 01 for GTIN)\n- anchor_ai: The identifier value (e.g., 09506000134376)\n\n**Returns:**\nComplete document including all entries (GTIN-only and with qualifiers)\n\n**Example:**\nGET /01/09506000134376\nReturns all registered data for GTIN 09506000134376",
+        "operationId": "get_doc_operations",
+        "tags": [
+          "Data Entry Operations"
+        ],
+        "summary": "Retrieve a specific document",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "responses": {
+          "201": {
+            "description": "Created/Updated - Document(s) updated successfully",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/EntryResponse"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Update an existing document by replacing all its data.\n\n**Authentication:** Required\n\n**Request Body:**\nSame format as POST /new - array of document entries\n\n**Important:**\n- This operation replaces ALL data for the specified identifier\n- All entries (GTIN-only and with qualifiers) must be included\n- Missing entries will be removed\n- Currently equivalent to POST /new (will be enhanced in future versions)\n\n**Use Cases:**\n- Modify existing links\n- Add new qualifiers to existing GTIN\n- Update item descriptions\n- Change default linktype\n\n**Example Response Body:**\n```json\n[\n    {\n        \"entry\": \"01_09506000134376\",\n        \"result\": {\n            \"response_status\": 201,\n            \"data\": \"Document with id 01_09506000134376 created successfully\"\n        }\n    }\n]\n```",
+        "operationId": "put_doc_operations",
+        "parameters": [
+          {
+            "name": "payload",
+            "required": true,
+            "in": "body",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/DocumentEntry"
+              }
+            }
+          }
+        ],
+        "tags": [
+          "Data Entry Operations"
+        ],
+        "summary": "Update an existing document",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Success - Document deleted",
+            "schema": {
+              "$ref": "#/definitions/SuccessResponse"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "schema": {
+              "$ref": "#/definitions/AuthenticationError"
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        },
+        "description": "Delete a document and all its associated data.\n\n**Authentication:** Required\n\n**Warning:**\n- This operation is **irreversible**\n- Deletes ALL entries for the specified identifier\n- Includes GTIN-only and all qualifier-specific entries\n- The identifier will no longer be resolvable\n\n**Use Cases:**\n- Remove discontinued products\n- Clean up test data\n- Data maintenance and cleanup\n\n**Example:**\nDELETE /01/09506000134376\nRemoves all data for GTIN 09506000134376",
+        "operationId": "delete_doc_operations",
+        "tags": [
+          "Data Entry Operations"
+        ],
+        "summary": "Delete a document",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "GS1 Digital Link Resolver - Data Entry API",
+    "version": "3.0",
+    "description": "## Data Entry API for GS1 Digital Link Resolver\n\nThis API enables administrators to manage the data in the GS1 Digital Link Resolver.\nRegister, update, and delete GS1 identifier data including GTINs, GLNs, and their associated web links.\n\n### Overview\n\nThe Data Entry API allows you to:\n- **Register** new GS1 identifiers and their links\n- **Update** existing identifier data\n- **Delete** identifiers that are no longer needed\n- **Query** registered data for administration and verification\n\n### Authentication\n\nMost endpoints require authentication using a Bearer token:\n```\nAuthorization: Bearer <your-token>\n```\n\nThe token is configured via the `SESSION_TOKEN` environment variable.\n\n### Key Concepts\n\n**Identifiers:**\n- GTIN (01): Global Trade Item Number for products\n- GLN (414): Global Location Number for locations\n- Other GS1 Application Identifiers\n\n**Qualifiers:**\n- Batch/Lot Number (10)\n- Serial Number (21)\n- Consumer Product Variant (22)\n\n**Template Variables:**\nUse placeholders like `{serialnumber}` or `{lotnumber}` in links to enable dynamic resolution.\n\n### Common Workflows\n\n**1. Register a new product (GTIN-only):**\n```\nPOST /api/new\n[{\n  \"anchor\": \"/01/09506000134376\",\n  \"itemDescription\": \"Water Bottle 500ml\",\n  \"defaultLinktype\": \"gs1:pip\",\n  \"links\": [{...}]\n}]\n```\n\n**2. Register product with serial numbers:**\n```\nPOST /api/new\n[\n  {...GTIN-only entry...},\n  {\n    \"anchor\": \"/01/09506000134376\",\n    \"defaultLinktype\": \"gs1:certificationInfo\",\n    \"qualifiers\": [{\"21\": \"{serialnumber}\"}],\n    \"links\": [{\n      \"linktype\": \"gs1:certificationInfo\",\n      \"href\": \"https://example.com/cert/{serialnumber}\",\n      ...\n    }]\n  }\n]\n```\n\n**3. List all registered products:**\n```\nGET /api/index\n```\n\n**4. Update product data:**\n```\nPUT /api/01/09506000134376\n[{...updated entries...}]\n```\n\n**5. Delete product:**\n```\nDELETE /api/01/09506000134376\n```\n\n### Best Practices\n\n- Always include both GTIN-only and qualifier-specific entries when relevant\n- Use template variables for serial/lot numbers to avoid registering each one individually\n- Test with /heartbeat to verify server availability\n- Use /index to verify successful registration\n\n### Standards Compliance\n\n- GS1 Digital Link Standard v1.2\n- GS1 Web Vocabulary for linktypes\n- RFC 8288 (Web Linking)",
+    "contact": {
+      "name": "GS1",
+      "url": "https://www.gs1.org/standards/gs1-digital-link"
+    }
+  },
+  "produces": [
+    "application/json"
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "securityDefinitions": {
+    "Bearer": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "Authorization",
+      "description": "Type in the *'Value'* input box below: **'Bearer &lt;JWT&gt;'**, where JWT is the token from your authentication endpoint. Example: **Bearer secret**"
+    }
+  },
+  "security": [
+    {
+      "Bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Data Entry Operations",
+      "description": "Data Management"
+    }
+  ],
+  "definitions": {
+    "Link": {
+      "required": [
+        "linktype",
+        "href",
+        "title",
+        "hreflang"
+      ],
+      "properties": {
+        "linktype": {
+          "type": "string",
+          "description": "GS1 linktype value (e.g., gs1:pip, gs1:certificationInfo)",
+          "example": "gs1:pip"
+        },
+        "href": {
+          "type": "string",
+          "description": "Target URL that the Digital Link should resolve to",
+          "example": "https://example.com/products/09506000134369"
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable title for this link",
+          "example": "Product information page"
+        },
+        "type": {
+          "type": "string",
+          "description": "MIME type of the target resource (e.g., text/html, application/json, application/pdf)",
+          "example": "text/html"
+        },
+        "hreflang": {
+          "type": "array",
+          "description": "List of language tags (BCP-47) for which this link is applicable. Use [\"und\"] for undefined language.",
+          "items": {
+            "type": "string"
+          },
+          "example": [
+            "en",
+            "ja"
+          ]
+        },
+        "context": {
+          "type": "array",
+          "description": "Optional list of context tags (e.g., consumer, trade, warehouse, recall)",
+          "items": {
+            "type": "string"
+          },
+          "example": [
+            "consumer",
+            "online"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Qualifier": {
+      "properties": {
+        "10": {
+          "type": "string",
+          "description": "Batch/Lot Number (AI 10)",
+          "example": "LOT123"
+        },
+        "21": {
+          "type": "string",
+          "description": "Serial Number (AI 21)",
+          "example": "ABC123"
+        },
+        "22": {
+          "type": "string",
+          "description": "Consumer Product Variant (AI 22)",
+          "example": "VARIANT01"
+        }
+      },
+      "type": "object"
+    },
+    "DocumentEntry": {
+      "required": [
+        "anchor",
+        "itemDescription",
+        "defaultLinktype",
+        "links"
+      ],
+      "properties": {
+        "anchor": {
+          "type": "string",
+          "description": "GS1 Digital Link path for the primary identifier. Must start with \"/\" and include AI code. Examples: /01/09506000134376, /414/9876543210987",
+          "example": "/01/09506000134376"
+        },
+        "itemDescription": {
+          "type": "string",
+          "description": "Free-text description of the identified item",
+          "example": "Water Bottle 500ml"
+        },
+        "defaultLinktype": {
+          "type": "string",
+          "description": "Linktype that should be used as the default when no explicit linktype is requested by the client",
+          "example": "gs1:pip"
+        },
+        "qualifiers": {
+          "type": "array",
+          "description": "Optional list of qualifier dictionaries (e.g., [{\"10\": \"LOT123\"}] for lot number, [{\"21\": \"SER456\"}] for serial number). Use template variables like {\"21\": \"{serialnumber}\"} for dynamic values.",
+          "items": {
+            "$ref": "#/definitions/Qualifier"
+          },
+          "example": [
+            {
+              "10": "LOT123"
+            }
+          ]
+        },
+        "links": {
+          "type": "array",
+          "description": "Array of links associated with this identifier",
+          "items": {
+            "$ref": "#/definitions/Link"
+          },
+          "example": [
+            {
+              "linktype": "gs1:pip",
+              "href": "https://example.com/product",
+              "title": "Product Information",
+              "type": "text/html",
+              "hreflang": [
+                "en"
+              ]
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Result": {
+      "required": [
+        "response_status",
+        "data"
+      ],
+      "properties": {
+        "response_status": {
+          "type": "integer",
+          "description": "HTTP status code",
+          "example": 201
+        },
+        "data": {
+          "type": "string",
+          "description": "Success message with document ID",
+          "example": "Document with id 01_09506000134376 created successfully"
+        }
+      },
+      "type": "object"
+    },
+    "EntryResponse": {
+      "required": [
+        "entry",
+        "result"
+      ],
+      "properties": {
+        "entry": {
+          "type": "string",
+          "description": "Document ID that was created/updated",
+          "example": "01_09506000134376"
+        },
+        "result": {
+          "$ref": "#/definitions/Result",
+          "description": "Result of the operation"
+        }
+      },
+      "type": "object"
+    },
+    "SuccessResponse": {
+      "properties": {
+        "response_status": {
+          "type": "integer",
+          "description": "HTTP status code",
+          "example": 200
+        },
+        "message": {
+          "type": "string",
+          "description": "Success message",
+          "example": "Document created successfully"
+        },
+        "document_id": {
+          "type": "string",
+          "description": "ID of the created/updated document",
+          "example": "01_09506000134376"
+        }
+      },
+      "type": "object"
+    },
+    "ErrorResponse": {
+      "properties": {
+        "response_status": {
+          "type": "integer",
+          "description": "HTTP status code",
+          "example": 400
+        },
+        "error": {
+          "type": "string",
+          "description": "Error message describing what went wrong",
+          "example": "Invalid anchor format: must start with /"
+        },
+        "details": {
+          "type": "string",
+          "description": "Additional error details (optional)",
+          "example": "The anchor \"/01/INVALID\" contains non-numeric characters"
+        }
+      },
+      "type": "object"
+    },
+    "ReadDocumentResponse": {
+      "properties": {
+        "response_status": {
+          "type": "integer",
+          "description": "HTTP status code",
+          "example": 200
+        },
+        "_id": {
+          "type": "string",
+          "description": "Document ID",
+          "example": "01_09506000134376"
+        },
+        "defaultLinktype": {
+          "type": "string",
+          "description": "Default linktype for this identifier",
+          "example": "gs1:pip"
+        },
+        "data": {
+          "type": "array",
+          "description": "Array of entries with their linksets and qualifiers",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "type": "object"
+    },
+    "IndexEntry": {
+      "properties": {
+        "_id": {
+          "type": "string",
+          "description": "Document ID",
+          "example": "01_09506000134376"
+        },
+        "anchor": {
+          "type": "string",
+          "description": "GS1 Digital Link anchor",
+          "example": "/01/09506000134376"
+        },
+        "defaultLinktype": {
+          "type": "string",
+          "description": "Default linktype",
+          "example": "gs1:pip"
+        },
+        "itemDescription": {
+          "type": "string",
+          "description": "Item description",
+          "example": "Water Bottle 500ml"
+        }
+      },
+      "type": "object"
+    },
+    "IndexResponse": {
+      "properties": {
+        "response_status": {
+          "type": "integer",
+          "description": "HTTP status code",
+          "example": 200
+        },
+        "count": {
+          "type": "integer",
+          "description": "Total number of documents",
+          "example": 5
+        },
+        "documents": {
+          "type": "array",
+          "description": "List of all registered documents",
+          "items": {
+            "$ref": "#/definitions/IndexEntry"
+          }
+        }
+      },
+      "type": "object"
+    },
+    "AuthenticationError": {
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Authentication error message",
+          "example": "Token is invalid"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "responses": {
+    "ParseError": {
+      "description": "When a mask can't be parsed"
+    },
+    "MaskError": {
+      "description": "When any error occurs on mask"
+    }
+  }
+}

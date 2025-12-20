@@ -67,12 +67,74 @@ def create_app(test_config=None):
         #              }
         api_blueprint = Blueprint('api', __name__, url_prefix='/api')
 
+        # Define authentication schemes for Swagger UI
+        authorizations = {
+            'Bearer': {
+                'type': 'apiKey',
+                'in': 'header',
+                'name': 'Authorization',
+                'description': 'Type in the *\'Value\'* input box below: **\'Bearer &lt;JWT&gt;\'**, where JWT is the token from your authentication endpoint. Example: **Bearer secret**'
+            }
+        }
+
         # setting up restx API and binding it with blueprint
-        api = Api(api_blueprint, version='1.0', title='GS1 Resolver Community Edition API', description='')
+        api = Api(
+            api_blueprint,
+            version='3.0',
+            title='GS1 Digital Link Resolver Community Edition',
+            authorizations=authorizations,
+            description='''
+## GS1 Digital Link Resolver API
+
+This is the Community Edition of the GS1 Digital Link Resolver, providing a robust and standards-compliant
+implementation of the GS1 Digital Link specification.
+
+### What is GS1 Digital Link?
+
+GS1 Digital Link is a web-based standard for encoding GS1 identifiers (like GTINs) into HTTP URIs.
+It enables anyone with a smartphone to access web-based information about products and other items
+simply by scanning a barcode or QR code.
+
+### Key Features
+
+- **Resolve GS1 Identifiers**: Convert GTINs, GLNs, and other GS1 identifiers to web resources
+- **Support for Qualifiers**: Handle batch/lot numbers, serial numbers, and other qualifiers
+- **Linkset Response**: Get all available links for an identifier in one response
+- **Compressed Links**: Support for shortened URLs optimized for QR codes
+- **Content Negotiation**: Automatic selection of appropriate links based on language and media type
+
+### Common Use Cases
+
+1. **Product Information**: Resolve a GTIN to product information pages
+2. **Traceability**: Track products using serial numbers and lot numbers
+3. **Authentication**: Verify product authenticity via certification links
+4. **Recall Management**: Quickly identify affected products by lot number
+
+### Getting Started
+
+Try these examples:
+- `/01/09506000134376` - Resolve a GTIN
+- `/01/09506000134376?linkType=linkset` - Get all available links
+- `/01/09506000134376/21/ABC123` - Resolve with serial number
+- `/heartbeat` - Check server status
+- `/all` - Get all registered data (admin)
+
+### Standards Compliance
+
+This resolver implements:
+- GS1 Digital Link Standard v1.2
+- RFC 8288 (Web Linking)
+- RFC 6690 (Constrained RESTful Environments)
+            ''',
+            doc='/doc/',
+            default='GS1 Digital Link Resolver',
+            default_label='Resolver Operations',
+            contact='GS1',
+            contact_url='https://www.gs1.org/standards/gs1-digital-link'
+        )
 
         api.doc(
             description=f"{server_description}.\n\n"
-
         )
 
         # adding namespace (which contains routes) to api

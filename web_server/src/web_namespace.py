@@ -3,17 +3,51 @@ import logging
 import os
 
 from flask import request, abort, Response, send_from_directory, jsonify, make_response
-from flask_restx import Namespace, Resource, Api
+from flask_restx import Namespace, Resource, Api, fields
 
 import web_logic
 import web_db
 
-web_namespace = Namespace('', description='Resolver web operations')
+web_namespace = Namespace(
+    '',
+    description='GS1 Digital Link Resolver API - Resolve GS1 identifiers to web resources'
+)
 static_folder_path = os.path.join(os.getcwd(), 'public')
 
 logger = logging.getLogger(__name__)
 
 api = Api()
+
+# API Models for Swagger documentation
+link_model = web_namespace.model('Link', {
+    'linktype': fields.String(required=True, description='GS1 linktype (e.g., gs1:pip, gs1:certificationInfo)', example='gs1:pip'),
+    'href': fields.String(required=True, description='Target URL', example='https://example.com/product'),
+    'title': fields.String(required=True, description='Human-readable link title', example='Product Information'),
+    'type': fields.String(description='MIME type of the target resource', example='text/html'),
+    'hreflang': fields.List(fields.String, description='Language tags (BCP-47)', example=['en', 'ja']),
+    'context': fields.List(fields.String, description='Context tags', example=['consumer', 'trade'])
+})
+
+linkset_entry_model = web_namespace.model('LinksetEntry', {
+    'anchor': fields.String(required=True, description='GS1 Digital Link anchor (identifier path)', example='/01/09506000134376'),
+    'itemDescription': fields.String(description='Description of the identified item', example='Water Bottle 500ml'),
+    'links': fields.List(fields.Nested(link_model), description='Array of links for this identifier')
+})
+
+document_model = web_namespace.model('Document', {
+    '_id': fields.String(description='Document ID', example='01_09506000134376'),
+    'defaultLinktype': fields.String(description='Default linktype for this identifier', example='gs1:pip'),
+    'data': fields.List(fields.Raw, description='Array of linkset entries with qualifiers')
+})
+
+all_documents_response = web_namespace.model('AllDocumentsResponse', {
+    'count': fields.Integer(description='Total number of documents', example=5),
+    'documents': fields.List(fields.Nested(document_model), description='Array of all registered documents')
+})
+
+error_response = web_namespace.model('ErrorResponse', {
+    'error': fields.String(description='Error message', example='Document not found')
+})
 
 
 @web_namespace.route('/favicon.ico')
@@ -48,33 +82,63 @@ class RobotsTxt(Resource):
 
 @web_namespace.route('/heartbeat')
 class Heartbeat(Resource):
+    @web_namespace.doc(
+        description='''
+        Health check endpoint to verify that the resolver server is running and responding.
+
+        **Use Cases:**
+        - Monitoring and alerting systems
+        - Load balancer health checks
+        - Service availability verification
+        - Uptime monitoring
+
+        Returns a simple JSON response with status 200 when the server is operational.
+
+        **Response:** JSON object with message "Server is running!"
+        ''',
+        responses={
+            200: 'Server is running'
+        }
+    )
     def get(self):
-        """
-        Return a simple heartbeat response to indicate the application is running.
-        """
+        """Health check - Verify server is running"""
         return jsonify({'response_message': 'Server is running!'}), 200
 
+    @web_namespace.doc(description='HEAD request for health check (no response body)')
     def head(self):
-        """
-        Handle HEAD requests for /heartbeat. Return headers without a body.
-        """
-        response = make_response('', 200)  # Empty body with status code 200
+        """Health check HEAD request"""
+        response = make_response('', 200)
         return response
 
+    @web_namespace.doc(description='Get allowed HTTP methods')
     def options(self):
-        """
-        Handle unsupported HTTP methods gracefully for /heartbeat.
-        """
+        """OPTIONS - Get allowed methods"""
         return {'error': 'Method not allowed'}, 405
 
 
 @web_namespace.route('/all')
 class AllDocuments(Resource):
-    @api.doc(description="Get all registered documents from the resolver database")
+    @web_namespace.doc(
+        description='''
+        Retrieve all registered documents from the GS1 Digital Link Resolver database.
+
+        This endpoint returns the complete dataset of all registered GS1 identifiers and their associated link information.
+        Useful for administrative purposes, data export, or synchronization with other systems.
+
+        **Use Cases:**
+        - Export all resolver data for backup
+        - Synchronize with external systems
+        - Administrative overview of registered identifiers
+        - Data analysis and reporting
+        ''',
+        responses={
+            200: ('Success', all_documents_response),
+            500: ('Internal Server Error', error_response)
+        }
+    )
+    @web_namespace.marshal_with(all_documents_response, code=200, description='Successfully retrieved all documents')
     def get(self):
-        """
-        Return all documents stored in the resolver database.
-        """
+        """Get all registered documents"""
         try:
             result = web_db.read_all_documents()
 
@@ -90,16 +154,48 @@ class AllDocuments(Resource):
             logger.warning('Error getting all documents: ' + str(e))
             abort(500, description="Error getting all documents")
 
+    @web_namespace.doc(description='Get allowed HTTP methods for this endpoint')
     def options(self):
-        """
-        Handle HTTP OPTIONS requests. Returns allowed methods
-        """
+        """OPTIONS - Get allowed methods"""
         return {'message': 'GET, OPTIONS methods are allowed'}, 200
 
 
 @web_namespace.route('/<non_gs1dl_request>')
 class DocOperationsNonGS1DigitalLinkRequest(Resource):
-    @api.doc(description="Process non GS1 Digital Link requests (which can include compressed GS1 DLs)")
+    @web_namespace.doc(
+        description='''
+        Process compressed GS1 Digital Links and other non-standard requests.
+
+        **Compressed GS1 Digital Links:**
+        This endpoint handles compressed/shortened GS1 Digital Links that use base64url encoding.
+        The resolver automatically decompresses them and resolves to the appropriate resource.
+
+        **How Compression Works:**
+        - Standard: https://example.com/01/09506000134376/21/ABC123
+        - Compressed: https://example.com/AQnO2IRCICDKWcnpqQs6QiOu2_A
+
+        The compressed format significantly reduces URL length, making it suitable for:
+        - QR codes with limited capacity
+        - NFC tags
+        - Data Matrix codes
+        - URLs shared via SMS or messaging apps
+
+        **Supported Operations:**
+        - Automatic decompression of compressed GS1 Digital Links
+        - Resolution to target resources
+        - All query parameters supported (linkType, compress, etc.)
+        ''',
+        params={
+            'non_gs1dl_request': 'Compressed GS1 Digital Link or other request path'
+        },
+        responses={
+            200: 'Success - Returns linkset or link information',
+            307: 'Temporary Redirect',
+            400: 'Bad Request - Invalid compressed link or syntax',
+            404: 'Not Found',
+            500: 'Internal Server Error'
+        }
+    )
     def get(self, non_gs1dl_request):
         response = self._handle_request(non_gs1dl_request)
         return response
@@ -149,7 +245,39 @@ class DocOperationsNonGS1DigitalLinkRequest(Resource):
 
 @web_namespace.route('/<anchor_ai_code>/<anchor_ai>')
 class DocOperationsIdentifiersOnly(Resource):
-    @api.doc(description="Get a document from the incoming URL (GS1 identifiers only)")
+    @web_namespace.doc(
+        description='''
+        Resolve a GS1 Digital Link with identifier only (no qualifiers).
+
+        **Supported AI Codes:**
+        - 01: GTIN (Global Trade Item Number)
+        - 414: GLN (Global Location Number)
+        - 8003: GRAI (Global Returnable Asset Identifier)
+        - 8004: GIAI (Global Individual Asset Identifier)
+        - And other GS1 Application Identifiers
+
+        **Query Parameters:**
+        - `linkType`: Specify the link type to resolve (e.g., gs1:pip, gs1:certificationInfo)
+        - `linkType=linkset`: Return all available links in linkset format
+        - `compress`: Request compressed GS1 Digital Link in response
+
+        **Examples:**
+        - GET /01/09506000134376 - Resolve GTIN to default link
+        - GET /01/09506000134376?linkType=gs1:pip - Resolve to product information page
+        - GET /01/09506000134376?linkType=linkset - Get all available links
+        ''',
+        params={
+            'anchor_ai_code': 'GS1 Application Identifier code (e.g., 01 for GTIN)',
+            'anchor_ai': 'The identifier value'
+        },
+        responses={
+            200: 'Success - Returns linkset or link information',
+            307: 'Temporary Redirect - Redirects to the target URL',
+            400: 'Bad Request - Invalid GS1 Digital Link syntax',
+            404: 'Not Found - No document found for the specified identifier',
+            500: 'Internal Server Error'
+        }
+    )
     def get(self, anchor_ai_code, anchor_ai):
         try:
             # Ensure that a Resolver Description File is returned
@@ -195,6 +323,45 @@ class DocOperationsIdentifiersOnly(Resource):
 
 @web_namespace.route('/<anchor_ai_code>/<anchor_ai>/<path:extra_segments>')
 class DocOperationsResource(Resource):
+    @web_namespace.doc(
+        description='''
+        Resolve a GS1 Digital Link with qualifiers (lot number, serial number, etc.).
+
+        **Qualifiers (AI Codes):**
+        - 10: Batch/Lot Number
+        - 21: Serial Number
+        - 22: CPV (Consumer Product Variant)
+        - Multiple qualifiers can be combined (e.g., /01/GTIN/10/LOT123/21/SERIAL456)
+
+        **Query Parameters:**
+        - `linkType`: Specify the link type to resolve
+        - `linkType=linkset`: Return all available links including both GTIN-only and qualifier-specific links
+        - `compress`: Request compressed GS1 Digital Link in response
+
+        **Examples:**
+        - GET /01/09506000134376/21/ABC123 - Resolve GTIN with serial number
+        - GET /01/09506000134376/10/LOT123 - Resolve GTIN with lot number
+        - GET /01/09506000134376/21/ABC123?linkType=linkset - Get all links for GTIN and serial
+        - GET /01/09506000134376/10/LOT123/21/SER456 - Multiple qualifiers
+
+        **Important:**
+        When `linkType=linkset` is specified with qualifiers, the response includes:
+        1. Links for the GTIN-only (no qualifiers)
+        2. Links specific to the qualified identifier (with lot/serial)
+        ''',
+        params={
+            'anchor_ai_code': 'GS1 Application Identifier code (e.g., 01 for GTIN)',
+            'anchor_ai': 'The identifier value',
+            'extra_segments': 'Qualifier path (e.g., 21/ABC123 for serial number)'
+        },
+        responses={
+            200: 'Success - Returns linkset or link information',
+            307: 'Temporary Redirect - Redirects to the target URL',
+            400: 'Bad Request - Invalid GS1 Digital Link syntax',
+            404: 'Not Found - No document found for the specified identifier',
+            500: 'Internal Server Error'
+        }
+    )
     def get(self, anchor_ai_code, anchor_ai, extra_segments=None):
         try:
             # Process the extra segments
